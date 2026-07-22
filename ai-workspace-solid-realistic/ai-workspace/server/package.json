@@ -1,0 +1,14 @@
+{
+  "name": "ai-workspace-server",
+  "version": "1.0.0",
+  "description": "Minimal MCP Bridge for AI Workspace ChatGPT App",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.0",
+    "zod": "^3.22.4"
+  }
+}

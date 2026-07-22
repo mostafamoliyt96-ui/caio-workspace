@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Workspace</title>
+    <style>
+        :root {
+            --primary: #111bf5;
+            --bg: #f6f8fb;
+            --card: #ffffff;
+            --text: #0b0b0f;
+            --border: #cad3e0;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #0b0b0f;
+                --card: #1a1a1e;
+                --text: #f6f8fb;
+                --border: #333;
+            }
+        }
+
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 16px; font-family: 'Inter', system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
+        .workspace { max-width: 900px; margin: 0 auto; }
+        .section { background: var(--card); border-radius: 12px; padding: 16px; margin-bottom: 12px; border: 1px solid var(--border); }
+        .section-title { font-weight: 600; margin-bottom: 8px; }
+        .editable { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--text); font-size: 1rem; }
+        .editable:focus { outline: none; border-color: var(--primary); background: rgba(17, 27, 245, 0.05); }
+        textarea { resize: vertical; min-height: 60px; font-family: inherit; }
+        table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+        th, td { padding: 8px; text-align: left; border: 1px solid var(--border); }
+        th { background: rgba(17, 27, 245, 0.05); font-weight: 600; }
+        .list-item { padding: 6px 0; }
+    </style>
+</head>
+<body>
+    <div class="workspace" id="workspace">
+        <div style="text-align: center; padding: 40px; color: #999;">Waiting for workspace...</div>
+    </div>
+
+    <script type="module">
+        let workspace = { sections: [] };
+        let syncTimeout;
+
+        const render = () => {
+            const container = document.getElementById('workspace');
+            container.innerHTML = '';
+
+            if (!workspace.sections || workspace.sections.length === 0) {
+                container.innerHTML = '<div style="text-align: center; padding: 40px; color: #999;">No sections yet.</div>';
+                return;
+            }
+
+            workspace.sections.forEach((section) => {
+                const div = document.createElement('div');
+                div.className = 'section';
+                
+                let html = `<div class="section-title">${section.title}</div>`;
+
+                if (section.type === 'text') {
+                    html += `<textarea class="editable" data-id="${section.id}"></textarea>`;
+                } else if (section.type === 'table' && Array.isArray(section.content)) {
+                    html += '<table><tbody>';
+                    section.content.forEach((row, r) => {
+                        html += '<tr>' + row.map((cell, c) => `<td><input type="text" class="editable" data-id="${section.id}" data-row="${r}" data-col="${c}" value="${cell}"></td>`).join('') + '</tr>';
+                    });
+                    html += '</tbody></table>';
+                } else if (section.type === 'list' && Array.isArray(section.content)) {
+                    html += '<div>';
+                    section.content.forEach((item, i) => {
+                        html += `<div class="list-item"><input type="text" class="editable" data-id="${section.id}" data-item="${i}" value="${item}"></div>`;
+                    });
+                    html += '</div>';
+                }
+
+                div.innerHTML = html;
+                container.appendChild(div);
+            });
+
+            // Attach listeners
+            container.querySelectorAll('.editable').forEach(el => {
+                el.addEventListener('input', () => {
+                    const sectionId = el.dataset.id;
+                    const section = workspace.sections.find(s => s.id === sectionId);
+                    if (!section) return;
+
+                    if (el.dataset.row !== undefined) {
+                        section.content[el.dataset.row][el.dataset.col] = el.value;
+                    } else if (el.dataset.item !== undefined) {
+                        section.content[el.dataset.item] = el.value;
+                    } else {
+                        section.content = el.value;
+                    }
+                    
+                    syncToChat();
+                });
+            });
+        };
+
+        const syncToChat = () => {
+            clearTimeout(syncTimeout);
+            syncTimeout = setTimeout(() => {
+                window.parent.postMessage({
+                    jsonrpc: "2.0",
+                    method: "ui/update-model-context",
+                    params: { workspace }
+                }, "*");
+            }, 500);
+        };
+
+        window.addEventListener('message', (event) => {
+            const msg = event.data;
+            if (msg?.method === 'ui/notifications/tool-result') {
+                workspace = msg.params.structuredContent || { sections: [] };
+                render();
+            }
+        });
+
+        window.parent.postMessage({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} }, "*");
+    </script>
+</body>
+</html>
